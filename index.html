@@ -157,6 +157,20 @@ dialog::backdrop{background:rgba(15,2,6,.72)}
 dialog[open]{animation:rise .2s ease-out}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 
+/* Points and leaderboard */
+.pts{flex-shrink:0;font-size:14px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+.board .row{display:grid;grid-template-columns:28px 1fr auto auto;align-items:baseline;gap:12px;padding:10px 12px;border-radius:12px}
+.board .row>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .row b{font-variant-numeric:tabular-nums}
+.board .row small{color:var(--muted);font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.board .row.me{background:var(--lift);font-weight:700}
+.board .row.gap{margin-top:10px}
+.board .rows{margin-top:10px}
+.board form{display:flex;gap:10px;margin-top:14px}
+.board form input{flex:1;min-width:0;min-height:52px;padding:0 16px;border-radius:var(--r-ctl);background:var(--inset);border:1px solid var(--line)}
+.board form input::placeholder{color:var(--muted);opacity:1}
+.board form .btn{width:auto}
+
 /* Results */
 .win-head{padding:12px 0 4px;text-align:center}
 .win-head .big{font-size:46px;color:var(--gold)}
@@ -211,6 +225,8 @@ dialog[open]{animation:rise .2s ease-out}
 
   <section class="card" id="dailyCard" aria-live="polite"></section>
 
+  <section class="card board" id="homeBoard" aria-label="Today's leaderboard"></section>
+
   <section class="card">
     <h2>More ways to play</h2>
     <div class="stack" style="margin:6px 0 -12px">
@@ -227,6 +243,8 @@ dialog[open]{animation:rise .2s ease-out}
       <li><span>Name a movie the first star was in, then someone else from that movie, and keep going. For example: <strong>Leonardo DiCaprio</strong>, The Wolf of Wall Street, <strong>Jonah Hill</strong>, 21 Jump Street, <strong>Channing Tatum</strong>.</span></li>
       <li><span>Each actor and movie can be used <strong>once</strong>.</span></li>
       <li><span>Fill every spot, then <strong>check your chain</strong>. Wrong links get marked so you can fix them.</span></li>
+      <li><span>Every pick scores <strong>10 to 100 points</strong>. The more obscure the movie or actor, the more it's worth.</span></li>
+      <li><span>Finish the daily puzzle to join two leaderboards: <strong>most points</strong> and <strong>fastest time</strong>.</span></li>
       <li><span>A new puzzle arrives every day at 12:01am Eastern.</span></li>
     </ol>
   </section>
@@ -272,6 +290,7 @@ dialog[open]{animation:rise .2s ease-out}
     <div class="nums" id="winNums"></div>
     <button class="btn main share-row" id="shareBtn">Share result</button>
   </section>
+  <section class="card board" id="winBoard" aria-label="Leaderboard" hidden></section>
   <section class="card chain" id="winChain" aria-label="Finished chain"></section>
   <section class="card" id="social" hidden></section>
   <div class="btn-row"><button class="btn soft" data-go="home">Home</button><button class="btn soft" id="winNext"></button></div>
@@ -311,8 +330,8 @@ dialog[open]{animation:rise .2s ease-out}
 
 <script>
 // ── CONFIG ─────────────────────────────────────────────────────────────────
-const SUPABASE_URL = 'https://fjmtflayuqdkiabsfeug.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZqbXRmbGF5dXFka2lhYnNmZXVnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMwOTgxNTgsImV4cCI6MjA4ODY3NDE1OH0.mPkNok4AubAV7b7hwqVc94Ay3znz_YbvVyr_ZjpiYrE';
+const SUPABASE_URL = 'https://xabkhurpdjwresorjfkv.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_RYLi5eVvel0xXBA-S8Yi0g_uXRC1c0Z';
 const TMDB_PROXY = 'https://star-chain-proxy.christiangoodwin97.workers.dev/3';
 const IMG_BASE = 'https://image.tmdb.org/t/p/';
 const EPOCH = Date.UTC(2026, 2, 10);   // puzzle #1
@@ -325,7 +344,9 @@ const DIFF_NOTE = {
   med: 'Checked at the end. You\'re told who wasn\'t in the movie.',
   hard: 'Checked at the end. Wrong links are marked, with no explanation.'
 };
-const POPULAR_ACTORS = ['Tom Hanks','Meryl Streep','Leonardo DiCaprio','Scarlett Johansson','Denzel Washington','Cate Blanchett','Brad Pitt','Jennifer Lawrence','Will Smith','Natalie Portman','Ryan Reynolds','Emma Stone','Chris Evans','Margot Robbie','Robert Downey Jr','Anne Hathaway','Matt Damon','Charlize Theron','Samuel L Jackson','Viola Davis','Tom Cruise','Julia Roberts','Christian Bale','Halle Berry','Jake Gyllenhaal','Reese Witherspoon','Mark Wahlberg','Amy Adams','Joaquin Phoenix','Sandra Bullock','Benedict Cumberbatch','Zoe Saldana','Hugh Jackman','Idris Elba','Nicole Kidman','Chris Hemsworth','Awkwafina','Adam Driver','Taraji P Henson'];
+// Everyone gets the same two stars each day, worked out from the date alone, so the daily
+// puzzle needs no database. Changing this list in any way changes every day's puzzle.
+const STARS = ['Tom Hanks','Meryl Streep','Leonardo DiCaprio','Scarlett Johansson','Denzel Washington','Cate Blanchett','Brad Pitt','Jennifer Lawrence','Will Smith','Natalie Portman','Ryan Reynolds','Emma Stone','Chris Evans','Margot Robbie','Robert Downey Jr.','Anne Hathaway','Matt Damon','Charlize Theron','Samuel L. Jackson','Viola Davis','Tom Cruise','Julia Roberts','Christian Bale','Halle Berry','Jake Gyllenhaal','Reese Witherspoon','Mark Wahlberg','Amy Adams','Joaquin Phoenix','Sandra Bullock','Benedict Cumberbatch','Zoe Saldaña','Hugh Jackman','Idris Elba','Nicole Kidman','Chris Hemsworth','Octavia Spencer','Adam Driver','Keanu Reeves','Kate Winslet','George Clooney','Angelina Jolie','Morgan Freeman','Jessica Chastain','Ryan Gosling','Julianne Moore','Harrison Ford','Emily Blunt','Steve Carell','Jamie Foxx','Cameron Diaz','Ben Affleck','Michelle Williams','Colin Farrell','Tilda Swinton','Bradley Cooper','Drew Barrymore','Paul Rudd','Rachel McAdams','Don Cheadle','Kirsten Dunst','Matthew McConaughey','Salma Hayek','Willem Dafoe','Uma Thurman','Edward Norton','Laura Dern','Jeff Bridges','Naomi Watts','Ethan Hawke','Queen Latifah','Mark Ruffalo','Diane Keaton','Channing Tatum','Winona Ryder','Robert De Niro','Marisa Tomei','Jack Black','Susan Sarandon','Seth Rogen'];
 
 // ── HELPERS ────────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -387,18 +408,34 @@ function getUserToken() {
   if (!t) { t = crypto.randomUUID(); store.set('sc_user_token', t); }
   return t;
 }
-async function sbFetch(path, opts = {}) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1${path}`, {
-    ...opts,
-    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', Prefer: opts.method === 'POST' ? 'return=minimal' : 'return=representation' }
+async function rpc(fn, args) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST', signal: AbortSignal.timeout?.(10000),
+    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
   });
-  if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
   const text = await res.text();
+  if (!res.ok) throw new Error(`Supabase ${res.status}: ${text}`);
   return text ? JSON.parse(text) : null;
 }
-const getDailyPuzzle = async date => (await sbFetch(`/sc_daily_puzzles?puzzle_date=eq.${date}&limit=1`))?.[0] || null;
-const getPastPuzzles = async () => (await sbFetch(`/sc_daily_puzzles?puzzle_date=lt.${todayStr()}&order=puzzle_date.desc&limit=30`)) || [];
-const getMovieStats = async date => (await sbFetch(`/sc_submissions?puzzle_date=eq.${date}&select=chain_movies,difficulty`)) || [];
+
+// ── DAILY SCHEDULE ─────────────────────────────────────────────────────────
+// Shuffle all the stars, pair them off, and reshuffle once every star has had a turn.
+function shuffled(list, seed) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    const j = ((t ^ t >>> 14) >>> 0) % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+function puzzleFor(date) {
+  const n = puzzleNum(date) - 1, days = STARS.length / 2, i = n % days * 2;
+  const order = shuffled(STARS, Math.floor(n / days) + 1);
+  return { puzzle_date: date, start: { name: order[i] }, end: { name: order[i + 1] } };
+}
 
 // ── TMDB ───────────────────────────────────────────────────────────────────
 async function tmdb(ep, params = {}) {
@@ -406,8 +443,8 @@ async function tmdb(ep, params = {}) {
   if (!r.ok) throw new Error(`TMDB ${r.status}`);
   return r.json();
 }
-const slimActor = a => ({ id: a.id, name: a.name, profile_path: a.profile_path || null, dept: a.known_for_department || '' });
-const slimMovie = m => ({ id: m.id, title: m.title || m.name, release_date: m.release_date || '', poster_path: m.poster_path || null });
+const slimActor = a => ({ id: a.id, name: a.name, profile_path: a.profile_path || null, dept: a.known_for_department || '', pop: a.popularity || 0 });
+const slimMovie = m => ({ id: m.id, title: m.title || m.name, release_date: m.release_date || '', poster_path: m.poster_path || null, votes: m.vote_count });
 const searchCache = {}, creditsCache = {}, directorCache = {};
 async function findActors(q) {
   const k = 'a:' + q.toLowerCase();
@@ -433,6 +470,25 @@ async function sharedMovies(a, b) {
   const ids = new Set(ca.map(m => m.id));
   return cb.filter(m => ids.has(m.id));
 }
+
+// ── POINTS ─────────────────────────────────────────────────────────────────
+// 10 points for the most famous picks up to 100 for the most obscure, on a log scale.
+// Movies go by how many people have rated them on TMDB. Actors go by the ratings of everything
+// they've been in, weighted by billing, so a lead counts for far more than a walk-on.
+function rarity(x, obscure, famous) {
+  const t = Math.log(Math.max(x, obscure) / obscure) / Math.log(famous / obscure);
+  return Math.round(100 - 90 * Math.min(1, t));
+}
+const moviePts = m => {
+  const votes = m?.votes ?? Object.values(creditsCache).flat().find(c => c.id === m?.id)?.vote_count;
+  return votes == null ? null : rarity(votes, 50, 20000);
+};
+const actorPts = a => {
+  const list = a && creditsCache[a.id];
+  return list ? rarity(list.reduce((n, c) => n + (c.vote_count || 0) / (1 + (c.order ?? 30)), 0), 300, 100000) : null;
+};
+const ptsTag = n => n == null ? '' : `<span class="pts">+${n}</span>`;
+
 async function getDirector(id) {
   if (!(id in directorCache)) {
     try { directorCache[id] = ((await tmdb(`/movie/${id}/credits`)).crew || []).find(c => c.job === 'Director')?.name || null; }
@@ -445,7 +501,7 @@ async function getDirector(id) {
 // A chain is A[0] M[0] A[1] M[1] … A[N-1]. A circle is a chain whose two ends are the same star.
 const userToken = getUserToken();
 const setup = { mode: 'custom', diff: 'easy', len: 5, timer: 0, start: null, end: null };
-let daily = { date: null, puzzle: null, failed: false };
+let daily = { date: null, puzzle: null };
 let G = { live: false };
 let result = null;
 
@@ -540,22 +596,11 @@ function renderHome() {
   const s = currentStreak();
   $('streakNum').textContent = s; $('streakUnit').textContent = s === 1 ? 'day' : 'days';
 
-  const p = daily.puzzle, eyebrow = `<p class="label gold">Today's puzzle · #${puzzleNum(today)}</p>`;
-  if (daily.failed) {
-    card.innerHTML = `${eyebrow}<p style="margin:12px 0 18px">Today's puzzle didn't load. Check your connection and try again.</p><button class="btn main" id="dailyBtn">Try again</button>`;
-    $('dailyBtn').onclick = loadDaily;
-    return;
-  }
-  if (!p) {
-    card.innerHTML = daily.loading
-      ? `${eyebrow}<div class="skel" aria-label="Loading"><div class="duo"><div class="star"><span class="face"></span><span>&nbsp;</span></div><div class="link"><i></i></div><div class="star"><span class="face"></span><span>&nbsp;</span></div></div></div><button class="btn main" disabled>Loading</button>`
-      : `${eyebrow}<p style="margin:12px 0 0">No puzzle today. Try a past one, or set up a custom game below.</p>`;
-    return;
-  }
-  const a = { name: p.start_actor_name, profile_path: p.start_actor_img }, b = { name: p.end_actor_name, profile_path: p.end_actor_img };
+  drawBoard($('homeBoard'), today);
+  const { start: a, end: b } = daily.puzzle, eyebrow = `<p class="label gold">Today's puzzle · #${puzzleNum(today)}</p>`;
   if (isDone(today)) {
     const r = DIFFS.map(d => store.json(`sc_result_${today}_${d}`)).find(Boolean);
-    card.innerHTML = `${eyebrow}${duoHTML(a, b)}<p class="center muted" style="margin-bottom:18px">Solved${r ? ` in ${fmt(r.elapsed)} with ${plural(r.wrongCount, 'mistake')}` : ''}. Nice work.</p><button class="btn main" id="dailyBtn">See your result</button>`;
+    card.innerHTML = `${eyebrow}${duoHTML(a, b)}<p class="center muted" style="margin-bottom:18px">Solved${r ? ` in ${fmt(r.elapsed)}${r.points != null ? ` for ${r.points} points` : ''}` : ''}. Nice work.</p><button class="btn main" id="dailyBtn">See your result</button>`;
     $('dailyBtn').onclick = () => openResult(today);
     return;
   }
@@ -564,31 +609,24 @@ function renderHome() {
   $('dailyBtn').onclick = e => playPuzzle(today, 'hard', e.currentTarget);
 }
 
-async function loadDaily() {
-  const date = todayStr();
-  daily = { date, puzzle: null, failed: false, loading: true };
-  const refresh = () => { if ($('home').classList.contains('active')) renderHome(); };
-  refresh();
-  const mine = daily;
-  try {
-    mine.puzzle = await Promise.race([getDailyPuzzle(date), wait(10000).then(() => { throw new Error('timeout'); })]);
-  } catch (e) { console.warn('Daily puzzle failed to load:', e); mine.failed = true; }
-  mine.loading = false;
-  refresh();
-  const p = mine.puzzle;
-  if (p) resolveStars(p).then(([a, b]) => {   // fill in photos missing from the database
-    if (a.profile_path === p.start_actor_img && b.profile_path === p.end_actor_img) return;
-    p.start_actor_img = a.profile_path; p.end_actor_img = b.profile_path; refresh();
-  });
+function loadDaily() {
+  const mine = daily = { date: todayStr(), puzzle: puzzleFor(todayStr()) };
+  resolveStars(mine.puzzle).then(() => {   // photos arrive a moment after the names
+    if (daily === mine && $('home').classList.contains('active')) renderHome();
+  }).catch(e => console.warn('Star photos failed to load:', e));
 }
 
-// The database can hold wrong TMDB ids or missing photos, so look the stars up by name.
+// Look the stars up by name, taking the best-known actor when several share it
 async function resolveStars(p) {
-  const saved = [
-    { id: p.start_actor_id, name: p.start_actor_name, profile_path: p.start_actor_img },
-    { id: p.end_actor_id, name: p.end_actor_name, profile_path: p.end_actor_img }
-  ];
-  return Promise.all(saved.map(async s => { try { return (await findActors(s.name))[0] || s; } catch (e) { return s; } }));
+  const plain = n => n.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase();
+  await Promise.all(['start', 'end'].map(async k => {
+    if (p[k].id) return;
+    const found = await findActors(p[k].name), same = found.filter(a => plain(a.name) === plain(p[k].name));
+    const best = (same.length ? same : found).sort((a, b) => (b.dept === 'Acting') - (a.dept === 'Acting') || b.pop - a.pop)[0];
+    if (!best) throw new Error(`No match for ${p[k].name}`);
+    p[k] = best;
+  }));
+  return [p.start, p.end];
 }
 
 // ── SETUP ──────────────────────────────────────────────────────────────────
@@ -598,7 +636,7 @@ function paintSeg(name, value) {
 document.querySelectorAll('[data-set]').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const k = seg.dataset.set, v = b.dataset.v;
-  if (k === 'past') { store.set('sc_past_diff', v); renderPastDiff(); return; }
+  if (k === 'past') { store.set('sc_past_diff', v); renderPast(); return; }
   setup[k] = k === 'len' || k === 'timer' ? +v : v;
   renderSetup();
 }));
@@ -632,7 +670,7 @@ $('randBtn').addEventListener('click', async e => {
   const b = e.currentTarget;
   b.disabled = true; b.textContent = 'Finding stars';
   try {
-    const names = [...POPULAR_ACTORS].sort(() => Math.random() - .5).slice(0, 4);
+    const names = [...STARS].sort(() => Math.random() - .5).slice(0, 4);
     const found = (await Promise.all(names.map(findActors))).map(r => r[0]).filter(Boolean);
     if (found.length < 2) throw new Error('none found');
     setup.start = found[0]; setup.end = found[1];
@@ -649,20 +687,20 @@ function startCustom() {
 }
 
 // ── GAME LIFECYCLE ─────────────────────────────────────────────────────────
-function newGame({ mode, diff, N, start, end, limit = 0, date = null }) {
-  G = { live: true, mode, diff, N, date, limit, A: Array(N).fill(null), M: Array(N - 1).fill(null), bad: {}, good: new Set(), wrong: 0, base: 0, since: 0, just: null, reveal: false, notice: '' };
+function newGame({ mode, diff, N, start, end, limit = 0, date = null, ranked = false }) {
+  G = { live: true, mode, diff, N, date, limit, ranked, A: Array(N).fill(null), M: Array(N - 1).fill(null), bad: {}, good: new Set(), wrong: 0, base: 0, since: 0, just: null, reveal: false, notice: '' };
   G.A[0] = start; G.A[N - 1] = end;
 }
 
 async function playPuzzle(date, diff, btn) {
   if (btn) { if (btn.dataset.busy) return; btn.dataset.busy = 1; if (btn.classList.contains('btn')) btn.textContent = 'Loading'; }
   try {
-    const p = daily.puzzle?.puzzle_date === date ? daily.puzzle : await getDailyPuzzle(date);
-    if (!p) throw new Error('no puzzle');
+    const p = daily.puzzle?.puzzle_date === date ? daily.puzzle : puzzleFor(date);
     const [start, end] = await resolveStars(p);
-    newGame({ mode: 'daily', diff, N: DAILY_LEN, start, end, date });
+    newGame({ mode: 'daily', diff, N: DAILY_LEN, start, end, date, ranked: date === todayStr() });
     const w = readWip(date, diff);
     if (w) { for (let i = 1; i < G.N - 1; i++) G.A[i] = w.A[i] || null; for (let i = 0; i < G.N - 1; i++) G.M[i] = w.M[i] || null; G.wrong = w.wrong; G.base = w.ms; }
+    G.A.slice(1, -1).forEach(a => a && getCredits(a.id).then(redrawPts, () => {}));
     go('game');
   } catch (e) {
     toast('Couldn\'t load that puzzle. Try again.');
@@ -670,21 +708,20 @@ async function playPuzzle(date, diff, btn) {
   }
 }
 
-// Progress is saved in the same shape the game has always used, so older saves still open.
+// Saves without v: 2 belong to the old puzzle schedule, which had different stars, so they're ignored.
 const wipKey = (date, diff) => `sc_wip_${date}_${diff}`;
 function saveWip() {
   if (G.mode !== 'daily' || !G.live) return;
   const mhActors = {}, mhTitles = {};
   G.A.forEach((a, i) => { if (a && i && i < lastA()) mhActors[i] = a; });
   G.M.forEach((m, i) => { if (m) mhTitles[i] = m; });
-  store.set(wipKey(G.date, G.diff), { mhActors, mhTitles, wrongCount: G.wrong, elapsedMs: elapsed() * 1000 });
+  store.set(wipKey(G.date, G.diff), { v: 2, mhActors, mhTitles, wrongCount: G.wrong, elapsedMs: elapsed() * 1000 });
 }
 function readWip(date, diff) {
   const w = store.json(wipKey(date, diff));
-  if (!w) return null;
-  const A = { ...(w.mhActors || {}) }, M = { ...(w.mhTitles || {}) };
-  (w.chain || []).forEach((s, i, all) => { if (s?.actor && i && i < all.length - 1) A[i] ||= s.actor; if (s?.title) M[i] ||= s.title; });
-  return { A, M, wrong: w.wrongCount || 0, ms: w.elapsedMs ?? (w.gameTs ? Date.now() - w.gameTs : 0), count: Object.keys(A).length + Object.keys(M).length };
+  if (w?.v !== 2) return null;
+  const A = w.mhActors || {}, M = w.mhTitles || {};
+  return { A, M, wrong: w.wrongCount || 0, ms: w.elapsedMs || 0, count: Object.keys(A).length + Object.keys(M).length };
 }
 window.addEventListener('pagehide', saveWip);
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.since) saveWip(); });
@@ -725,6 +762,9 @@ setInterval(() => {
   }
 }, 500);
 
+// An actor's points need their credits, which can land after they're placed
+function redrawPts() { if (G.live && !G.checking && $('game').classList.contains('active')) { const r = G.reveal; renderGame(); G.reveal = r; } }
+
 // ── CHAIN ──────────────────────────────────────────────────────────────────
 const movieSub = m => [m.release_date?.slice(0, 4), m.director && `Dir. ${m.director}`].filter(Boolean).join(' · ');
 function renderGame() {
@@ -743,12 +783,12 @@ function renderGame() {
     const a = G.A[i], end = i === 0 || i === N - 1, fixed = end && G.mode !== 'custom';
     const cls = ['slot actor', end && 'end', i === 0 && 'first', i === N - 1 && 'last', !a && 'todo', isNext('a', i) && 'next', G.just === 'a' + i && 'just', a && (i === 0 || G.M[i - 1]) && (i === N - 1 || G.M[i]) && 'linked'].filter(Boolean).join(' ');
     const sub = i === 0 ? 'Start' : i === N - 1 ? (G.mode === 'circle' ? 'Back to the start' : 'Finish') : '';
-    const inner = `<span class="mark">${a ? face(a) : `<span class="face empty">${ICON.plus}</span>`}</span><span class="txt">${a ? esc(a.name) : 'Add an actor'}${sub ? `<small>${sub}</small>` : ''}</span>`;
+    const inner = `<span class="mark">${a ? face(a) : `<span class="face empty">${ICON.plus}</span>`}</span><span class="txt">${a ? esc(a.name) : 'Add an actor'}${sub ? `<small>${sub}</small>` : ''}</span>${end ? '' : ptsTag(actorPts(a))}`;
     h += fixed ? `<div class="${cls}">${inner}</div>` : `<button class="${cls}" data-slot="a${i}">${inner}</button>`;
     if (i === N - 1) break;
     const m = G.M[i], bad = G.bad[i], good = G.good.has(i);
     const mc = ['slot movie', !m && 'todo', isNext('m', i) && 'next', bad && 'bad', G.just === 'm' + i && 'just', G.reveal && 'revealed', m && G.A[i] && G.A[i + 1] && 'linked'].filter(Boolean).join(' ');
-    h += `<button class="${mc}" data-slot="m${i}" style="--d:${i * 140}ms"><span class="mark">${m ? poster(m) : `<span class="poster empty">${ICON.plus}</span>`}</span><span class="txt">${m ? esc(m.title) : 'Add a movie'}${bad ? `<small>${esc(bad)}</small>` : m && movieSub(m) ? `<small>${esc(movieSub(m))}</small>` : ''}</span>${bad ? `<span class="state">${ICON.cross}</span>` : good ? `<span class="state">${ICON.check}</span>` : ''}</button>`;
+    h += `<button class="${mc}" data-slot="m${i}" style="--d:${i * 140}ms"><span class="mark">${m ? poster(m) : `<span class="poster empty">${ICON.plus}</span>`}</span><span class="txt">${m ? esc(m.title) : 'Add a movie'}${bad ? `<small>${esc(bad)}</small>` : m && movieSub(m) ? `<small>${esc(movieSub(m))}</small>` : ''}</span>${bad || !m ? '' : ptsTag(moviePts(m))}${bad ? `<span class="state">${ICON.cross}</span>` : good ? `<span class="state">${ICON.check}</span>` : ''}</button>`;
   }
   $('chain').innerHTML = h;
   G.just = null; G.reveal = false;
@@ -815,6 +855,7 @@ async function pickSlot(slot, item, wasFilled) {
   (k === 'a' ? [i - 1, i] : [i]).forEach(l => { delete G.bad[l]; G.good.delete(l); });
   if (!Object.keys(G.bad).length) G.notice = '';
   G.just = k + i;
+  if (k === 'a') getCredits(item.id).then(() => { if (G === game) redrawPts(); }, () => {});
   if (k === 'm') getDirector(item.id).then(d => { if (d) { item.director = d; if (G === game && G.live) saveWip(); } });
   saveWip(); renderGame();
   const open = openSlots();
@@ -937,68 +978,122 @@ if (window.visualViewport) {         // size the sheet to the space above the ke
 
 // ── RESULT ─────────────────────────────────────────────────────────────────
 function finish(secs) {
-  const r = { mode: G.mode, diff: G.diff, chain: G.A.map((actor, i) => ({ actor, title: G.M[i] || null })), elapsed: secs, wrongCount: G.wrong, date: G.date };
+  const r = { mode: G.mode, diff: G.diff, chain: G.A.map((actor, i) => ({ actor, title: G.M[i] || null, ap: i && i < lastA() ? actorPts(actor) : null, mp: G.M[i] ? moviePts(G.M[i]) : null })), elapsed: secs, wrongCount: G.wrong, date: G.date };
+  r.points = r.chain.reduce((n, s) => n + (s.ap || 0) + (s.mp || 0), 0);
+  r.ranked = G.ranked;
   G.live = false;
   if (r.date) {
     store.del(wipKey(r.date, r.diff));
     store.set(`sc_done_${r.date}_${r.diff}`, '1');
-    store.set(`sc_result_${r.date}_${r.diff}`, { chain: r.chain, chainLen: r.chain.length, diff: r.diff, wrongCount: r.wrongCount, elapsed: secs, dailyDate: r.date });
+    store.set(`sc_result_${r.date}_${r.diff}`, { chain: r.chain, chainLen: r.chain.length, diff: r.diff, wrongCount: r.wrongCount, elapsed: secs, points: r.points, ranked: r.ranked, dailyDate: r.date });
     const n = currentStreak();
     if (r.date === todayStr() && [3, 7, 14, 30, 50, 100].includes(n)) toast(`${n} day streak`);
   }
   showResult(r);
-  if (r.date) submit(r).catch(() => {}).then(() => renderSocial(r));   // rejects if already submitted
+  if (r.date) syncScore(r.date).then(() => renderSocial(r));
 }
-const submit = r => sbFetch('/sc_submissions', { method: 'POST', body: JSON.stringify({
-  puzzle_date: r.date, user_token: userToken, difficulty: r.diff,
-  chain_actors: r.chain.map(s => ({ id: s.actor?.id, name: s.actor?.name, img: s.actor?.profile_path })),
-  chain_movies: r.chain.slice(0, -1).map(s => ({ id: s.title?.id, title: s.title?.title || s.title?.name || '' })),
-  time_seconds: r.elapsed, wrong_count: r.wrongCount
-}) });
 
-async function openResult(date) {
+function openResult(date) {
   const s = DIFFS.map(d => store.json(`sc_result_${date}_${d}`)).find(Boolean);
-  let r = s && { mode: 'daily', diff: s.diff, chain: s.chain, elapsed: s.elapsed, wrongCount: s.wrongCount, date };
-  if (!r) {                         // finished before results were stored on the device
-    try {
-      const sub = (await sbFetch(`/sc_submissions?puzzle_date=eq.${date}&user_token=eq.${userToken}&limit=1`))?.[0];
-      if (sub) r = { mode: 'daily', diff: sub.difficulty, elapsed: sub.time_seconds || 0, wrongCount: sub.wrong_count || 0, date,
-        chain: (sub.chain_actors || []).map((a, i) => ({ actor: { id: a.id, name: a.name, profile_path: a.img }, title: sub.chain_movies?.[i] || null })) };
-    } catch (e) {}
-  }
-  if (!r) { toast('Couldn\'t load that result.'); return; }
+  if (!s) { toast('That result isn\'t saved on this device.'); return; }
+  const r = { mode: 'daily', diff: s.diff, chain: s.chain, elapsed: s.elapsed, wrongCount: s.wrongCount, points: s.points, ranked: s.ranked, date };
   showResult(r); renderSocial(r);
 }
+
+// ── LEADERBOARD ────────────────────────────────────────────────────────────
+// Scores wait on the device until there's a name and a connection, then get posted.
+const boards = {};                    // date -> { data, failed, loading, at }
+let boardTab = 'points', boardAll = false;
+const rankedResult = date => DIFFS.map(d => store.json(`sc_result_${date}_${d}`)).find(r => r?.ranked && r.points != null);
+const postedKey = date => `sc_posted_${date}`;
+async function postScore(date, name) {
+  const r = rankedResult(date);
+  await rpc('sc_submit_score', { p_date: date, p_token: userToken, p_name: name, p_points: r.points, p_seconds: Math.max(10, r.elapsed), p_wrong: r.wrongCount,
+    p_movies: r.chain.slice(0, -1).map(s => ({ id: s.title.id, title: String(s.title.title || '').slice(0, 120) })) });
+  store.set('sc_name', name); store.set(postedKey(date), '1');
+}
+async function syncScore(date) {
+  const name = store.get('sc_name');
+  if (name && rankedResult(date) && !store.get(postedKey(date))) try { await postScore(date, name); } catch (e) { console.warn('Score not posted yet:', e); }
+  await loadBoard(date);
+}
+async function loadBoard(date) {
+  const b = boards[date] ||= {};
+  b.loading = true; b.at = Date.now(); paintBoards(date);
+  try { b.data = await rpc('sc_leaderboard', { p_date: date, p_token: userToken }); b.failed = false; }
+  catch (e) { console.warn('Leaderboard failed to load:', e); b.failed = true; }
+  b.loading = false; paintBoards(date);
+}
+function drawBoard(el, date) {
+  el.dataset.date = date;
+  const b = boards[date];
+  if (!b || (!b.loading && Date.now() - b.at > 30000)) syncScore(date); else paintBoards(date);
+}
+function paintBoards(date) {
+  document.querySelectorAll(`.board[data-date="${date}"]`).forEach(el => {
+    if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // don't wipe a half-typed name
+    const b = boards[date] || {}, d = b.data, rows = d?.[boardTab] || [], top = rows.filter(r => r.rank <= (boardAll ? 20 : 5)), me = rows.find(r => r.me);
+    const line = (r, cls = '') => `<div class="row ${r.me ? 'me' : ''} ${cls}"><span class="${r.rank <= 3 ? 'gold' : 'muted'}">${r.rank}</span><span>${esc(r.name)}${r.me ? ' (you)' : ''}</span><b>${boardTab === 'points' ? `${r.points} pts` : fmt(r.seconds)}</b><small>${boardTab === 'points' ? fmt(r.seconds) : `${r.points} pts`}</small></div>`;
+    const today = date === todayStr(), needsPost = rankedResult(date) && !store.get(postedKey(date));
+    let h = `<h2>${today ? 'Today\'s leaders' : `Leaders, ${longDate(date, { month: 'short', day: 'numeric' })}`}</h2>
+      <div class="seg"><button data-tab="points" aria-pressed="${boardTab === 'points'}">Most points</button><button data-tab="speed" aria-pressed="${boardTab === 'speed'}">Fastest</button></div>`;
+    if (!d) h += `<p class="muted" style="margin-top:14px">${b.failed ? 'The leaderboard isn\'t available right now. Your puzzle and score still work.' : 'Loading scores'}</p>`;
+    else if (!rows.length) h += `<p class="muted" style="margin-top:14px">${today ? 'No scores yet. Finish today\'s puzzle to take the top spot.' : 'Nobody posted a score.'}</p>`;
+    else h += `<div class="rows">${top.map(r => line(r)).join('')}${me && !top.includes(me) ? line(me, 'gap') : ''}</div>`;
+    if (rows.filter(r => r.rank <= 20).length > 5) h += `<button class="text-btn" data-more style="display:block;margin:6px auto -8px">${boardAll ? 'Show top 5' : 'Show top 20'}</button>`;
+    if (needsPost && d) h += `<form><input name="n" maxlength="16" autocomplete="nickname" aria-label="Your leaderboard name" placeholder="Pick a name" value="${esc(store.get('sc_name') || '')}"><button class="btn main">Post score</button></form><p class="small muted" style="margin-top:8px">Your name and score will be public.</p>`;
+    el.innerHTML = h;
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.board [data-tab],.board [data-more]'); if (!b) return;
+  if (b.dataset.tab) boardTab = b.dataset.tab; else boardAll = !boardAll;
+  const el = b.closest('.board'), sel = b.dataset.tab ? `[data-tab=${b.dataset.tab}]` : '[data-more]';
+  paintBoards(el.dataset.date); el.querySelector(sel)?.focus();
+});
+document.addEventListener('submit', async e => {
+  const el = e.target.closest('.board'); if (!el) return;
+  e.preventDefault();
+  const name = e.target.n.value.trim().replace(/\s+/g, ' '), btn = e.target.querySelector('button'), date = el.dataset.date;
+  if (!/^[\p{L}\p{N} ._'-]{2,16}$/u.test(name)) { toast('Use 2 to 16 letters or numbers.'); return; }
+  btn.disabled = true; btn.textContent = 'Posting';
+  try { await postScore(date, name); e.target.n.blur(); await loadBoard(date); }
+  catch (err) {
+    toast(/bad_name/.test(err.message) ? 'Try a different name.' : /closed/.test(err.message) ? 'That day\'s leaderboard has closed.' : 'Couldn\'t post your score. Try again.');
+    btn.disabled = false; btn.textContent = 'Post score';
+  }
+});
 
 function showResult(r) {
   result = r;
   const N = r.chain.length;
   $('winLabel').textContent = `${r.date ? `Puzzle #${puzzleNum(r.date)}` : r.mode === 'circle' ? 'Full circle' : 'Custom game'} · ${DIFF_NAME[r.diff]}`;
   $('winTitle').textContent = r.mode === 'circle' ? 'Circle complete' : 'Chain complete';
-  $('winNums').innerHTML = [[fmt(r.elapsed), 'Time'], [r.wrongCount, r.wrongCount === 1 ? 'Mistake' : 'Mistakes'], r.date ? [currentStreak(), 'Day streak'] : [N - 1, 'Movies']].map(([v, l]) => `<div><p class="big">${v}</p><p class="small muted">${l}</p></div>`).join('');
-  $('winChain').innerHTML = r.chain.map((s, i) => `<div class="slot actor linked ${i === 0 ? 'end first' : i === N - 1 ? 'end last' : ''}"><span class="mark">${face(s.actor)}</span><span class="txt">${esc(s.actor?.name)}</span></div>` +
-    (s.title ? `<div class="slot movie linked"><span class="mark">${poster(s.title)}</span><span class="txt">${esc(s.title.title || s.title.name)}${movieSub(s.title) ? `<small>${esc(movieSub(s.title))}</small>` : ''}</span></div>` : '')).join('');
+  $('winNums').innerHTML = [r.points != null && [`<span class="gold">${r.points}</span>`, 'Points'], [fmt(r.elapsed), 'Time'], [r.wrongCount, r.wrongCount === 1 ? 'Mistake' : 'Mistakes'], r.points == null && [N - 1, 'Movies']].filter(Boolean).map(([v, l]) => `<div><p class="big">${v}</p><p class="small muted">${l}</p></div>`).join('');
+  $('winChain').innerHTML = r.chain.map((s, i) => `<div class="slot actor linked ${i === 0 ? 'end first' : i === N - 1 ? 'end last' : ''}"><span class="mark">${face(s.actor)}</span><span class="txt">${esc(s.actor?.name)}</span>${ptsTag(s.ap)}</div>` +
+    (s.title ? `<div class="slot movie linked"><span class="mark">${poster(s.title)}</span><span class="txt">${esc(s.title.title || s.title.name)}${movieSub(s.title) ? `<small>${esc(movieSub(s.title))}</small>` : ''}</span>${ptsTag(s.mp)}</div>` : '')).join('');
   $('social').hidden = true;
+  $('winBoard').hidden = !r.ranked;
+  if (r.ranked) drawBoard($('winBoard'), r.date); else delete $('winBoard').dataset.date;
   $('winNext').textContent = r.date ? 'Past puzzles' : 'Play again';
   $('winNext').onclick = () => r.date ? go('past') : startCustom();
   go('win');
 }
 
 async function renderSocial(r) {
+  if (!r.ranked) return;
   try {
-    const subs = await getMovieStats(r.date);
-    if (result !== r || !subs.length) return;
+    const picks = await rpc('sc_movie_picks', { p_date: r.date });
+    if (result !== r || !picks.length) return;
+    const at = pos => picks.filter(p => p.pos === pos).sort((a, b) => b.n - a.n);
+    const players = at(0).reduce((n, p) => n + p.n, 0);
     const html = r.chain.slice(0, -1).map((s, pos) => {
-      const tally = new Map();
-      let n = 0;
-      subs.forEach(x => { const m = x.chain_movies?.[pos]; if (!m?.id) return; n++; const t = tally.get(m.id) || { title: m.title, id: m.id, n: 0 }; t.n++; tally.set(m.id, t); });
-      if (!n) return '';
-      const ranked = [...tally.values()].sort((a, b) => b.n - a.n), top = ranked.slice(0, 3), mine = ranked.find(t => t.id === s.title?.id);
+      const ranked = at(pos), n = ranked.reduce((t, p) => t + p.n, 0), top = ranked.slice(0, 3), mine = ranked.find(t => t.id === String(s.title?.id));
       if (mine && !top.includes(mine)) top.push(mine);
       return `<div class="conn"><p class="label">Movie ${pos + 1}</p>${top.map(t => { const pct = Math.round(t.n / n * 100); return `<div class="pick ${t === mine ? 'you' : ''}" style="--w:${pct}%"><span>${esc(t.title)}${t === mine ? ' (you)' : ''}</span><span>${pct}%</span></div>`; }).join('')}</div>`;
     }).join('');
-    $('social').innerHTML = `<h2>How others linked them</h2><p class="small muted" style="margin-top:4px">${plural(subs.length, 'player')} finished this puzzle.</p>${html}`;
-    $('social').hidden = !html;
+    $('social').innerHTML = `<h2>How others linked them</h2><p class="small muted" style="margin-top:4px">${plural(players, 'player')} posted a score.</p>${html}`;
+    $('social').hidden = false;
   } catch (e) { console.warn('Social stats failed:', e); }
 }
 
@@ -1006,7 +1101,7 @@ $('shareBtn').onclick = async () => {
   const r = result, N = r.chain.length, dot = { easy: '🟢', med: '🟡', hard: '🔴' }[r.diff];
   const head = r.mode === 'circle' ? 'Actorly 🔄' : r.date ? `Actorly #${puzzleNum(r.date)} ⭐` : 'Actorly ⭐';
   const mid = r.chain.slice(1, N - 1).map(() => '🎬').join(' → ');
-  const text = `${head}\n${dot} ${r.chain[0].actor?.name} → ${mid} → ${r.chain[N - 1].actor?.name} ${dot}\n⏱ ${fmt(r.elapsed)} · ${r.wrongCount} wrong\nactorly.org`;
+  const text = `${head}\n${dot} ${r.chain[0].actor?.name} → ${mid} → ${r.chain[N - 1].actor?.name} ${dot}\n${r.points != null ? `🏆 ${r.points} pts · ` : ''}⏱ ${fmt(r.elapsed)} · ${r.wrongCount} wrong\nactorly.org`;
   if (navigator.share) {
     try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -1016,22 +1111,16 @@ $('shareBtn').onclick = async () => {
 
 // ── PAST PUZZLES ───────────────────────────────────────────────────────────
 const pastDiff = () => DIFFS.includes(store.get('sc_past_diff')) ? store.get('sc_past_diff') : 'easy';
-let pastPuzzles = [];
-function renderPastDiff() {
+function renderPast() {
   paintSeg('past', pastDiff());
   $('pastNote').textContent = DIFF_NOTE[pastDiff()];
-  if (pastPuzzles.length) $('pastList').innerHTML = `<div class="stack" style="margin:-10px 0">${pastPuzzles.map(p => {
-    const done = isDone(p.puzzle_date), going = !done && readWip(p.puzzle_date, pastDiff())?.count;
-    return `<button class="list-row" data-date="${esc(p.puzzle_date)}"><span class="grow"><span class="small muted">#${puzzleNum(p.puzzle_date)} · ${longDate(p.puzzle_date, { month: 'short', day: 'numeric' })}</span><strong>${esc(p.start_actor_name)} to ${esc(p.end_actor_name)}</strong></span>${done ? `<span class="small" style="color:var(--ok);font-weight:700">Solved</span>` : going ? '<span class="small gold" style="font-weight:700">Keep going</span>' : ICON.go}</button>`;
+  const list = Array.from({ length: 30 }, (_, i) => shiftDay(todayStr(), -i - 1)).filter(d => puzzleNum(d) > 0);
+  $('pastList').innerHTML = `<div class="stack" style="margin:-10px 0">${list.map(d => {
+    const done = isDone(d), going = !done && readWip(d, pastDiff())?.count, p = puzzleFor(d);
+    const old = done && DIFFS.map(x => store.json(`sc_result_${d}_${x}`)).find(Boolean)?.chain;   // name the stars they actually played
+    const [a, b] = old ? [old[0].actor?.name, old[old.length - 1].actor?.name] : [p.start.name, p.end.name];
+    return `<button class="list-row" data-date="${d}"><span class="grow"><span class="small muted">#${puzzleNum(d)} · ${longDate(d, { month: 'short', day: 'numeric' })}</span><strong>${esc(a)} to ${esc(b)}</strong></span>${done ? `<span class="small" style="color:var(--ok);font-weight:700">Solved</span>` : going ? '<span class="small gold" style="font-weight:700">Keep going</span>' : ICON.go}</button>`;
   }).join('')}</div>`;
-}
-async function renderPast() {
-  if (!pastPuzzles.length) $('pastList').innerHTML = '<p class="muted">Loading puzzles</p>';
-  renderPastDiff();
-  try {
-    pastPuzzles = await getPastPuzzles();
-    if (pastPuzzles.length) renderPastDiff(); else $('pastList').innerHTML = '<p class="muted">No past puzzles yet. Check back tomorrow.</p>';
-  } catch (e) { if (!pastPuzzles.length) $('pastList').innerHTML = '<p class="muted">Past puzzles didn\'t load. Go back and try again.</p>'; }
 }
 $('pastList').addEventListener('click', e => {
   const b = e.target.closest('[data-date]'); if (!b) return;
@@ -1039,24 +1128,20 @@ $('pastList').addEventListener('click', e => {
 });
 
 // ── STATS ──────────────────────────────────────────────────────────────────
-async function renderStats() {
+function renderStats() {
   const today = todayStr(), body = $('statsBody');
   const nums = list => `<div class="nums center">${list.map(([v, l]) => `<div><p class="big">${v}</p><p class="small muted">${l}</p></div>`).join('')}</div>`;
   const days = Array.from({ length: 14 }, (_, i) => shiftDay(today, i - 13));
   const top = `<section class="card">${nums([[`<span class="gold">${currentStreak()}</span>`, 'Current streak'], [longestStreak(), 'Best streak'], [days.filter(isDone).length, 'Of last 14 days']])}
     <div class="days">${days.map(d => `<span class="${isDone(d) ? 'done' : ''}" title="${longDate(d, { month: 'short', day: 'numeric' })}${isDone(d) ? ', solved' : ''}">${longDate(d, { weekday: 'narrow' })}</span>`).join('')}</div></section>`;
-  body.innerHTML = `${top}<section class="card"><p class="muted">Loading your games</p></section>`;
-  let rest;
-  try {
-    const data = await sbFetch(`/sc_submissions?user_token=eq.${userToken}&order=submitted_at.desc&limit=200`) || [];
-    if (!data.length) rest = '<p>Solve a daily or past puzzle and your times will show up here.</p>';
-    else {
-      const t = data.map(d => d.time_seconds).filter(x => x > 0), sum = a => a.reduce((x, y) => x + y, 0);
-      rest = `<h2 style="margin-bottom:14px">Puzzles solved</h2>${nums([[data.length, 'Total'], [t.length ? fmt(Math.min(...t)) : '0:00', 'Best time'], [t.length ? fmt(Math.round(sum(t) / t.length)) : '0:00', 'Average time']])}
-        <div class="stack" style="margin-top:16px">${DIFFS.map(d => `<div class="list-row" style="min-height:48px;border-top:1px solid var(--line)"><span class="grow">${DIFF_NAME[d]}</span><strong>${data.filter(x => x.difficulty === d).length}</strong></div>`).join('')}
-        <div class="list-row" style="min-height:48px;margin-bottom:-12px"><span class="grow">Average mistakes</span><strong>${(sum(data.map(x => x.wrong_count || 0)) / data.length).toFixed(1)}</strong></div></div>`;
-    }
-  } catch (e) { rest = '<p class="muted">Your games didn\'t load. Go back and try again.</p>'; }
+  let rest = '<p>Solve a daily or past puzzle and your scores will show up here.</p>';
+  const data = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('sc_result_')) { const r = store.json(k); if (r) data.push(r); } } } catch (e) {}
+  if (data.length) {
+    const t = data.map(d => d.elapsed).filter(x => x > 0), p = data.map(d => d.points).filter(x => x != null), sum = a => a.reduce((x, y) => x + y, 0), avg = a => a.length ? Math.round(sum(a) / a.length) : 0;
+    rest = `<h2 style="margin-bottom:14px">Puzzles solved</h2>${nums([[data.length, 'Total'], [p.length ? Math.max(...p) : 0, 'Best score'], [t.length ? fmt(Math.min(...t)) : '0:00', 'Best time']])}
+      <div class="stack" style="margin-top:16px">${[['Average score', avg(p)], ['Average time', fmt(avg(t))], ['Average mistakes', (sum(data.map(x => x.wrongCount || 0)) / data.length).toFixed(1)], ...DIFFS.map(d => [DIFF_NAME[d], data.filter(x => x.diff === d).length])].map(([l, v]) => `<div class="list-row" style="min-height:48px;border-top:1px solid var(--line)"><span class="grow">${l}</span><strong>${v}</strong></div>`).join('')}</div>`;
+  }
   body.innerHTML = `${top}<section class="card">${rest}</section>`;
 }
 
